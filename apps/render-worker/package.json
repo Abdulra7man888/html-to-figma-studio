@@ -1,0 +1,24 @@
+{
+  "name": "@h2f/render-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@h2f/dom-extractor": "workspace:*",
+    "@h2f/ir-schema": "workspace:*",
+    "@h2f/layout-optimizer": "workspace:*",
+    "esbuild": "^0.24.0",
+    "playwright": "^1.50.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}
