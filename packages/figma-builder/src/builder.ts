@@ -7,7 +7,7 @@ import type {
   IRPaint,
   IRTextNode,
 } from "@h2f/ir-schema";
-import { ComponentRegistry, createDesignSystem } from "./design-system.js";
+import { createDesignSystem } from "./design-system.js";
 
 export type ImageBytesMap = Record<string, Uint8Array>;
 
@@ -93,6 +93,7 @@ async function buildTextNode(node: IRTextNode): Promise<TextNode> {
   );
   text.fontName = baseFont;
   text.characters = node.characters;
+  text.textAutoResize = "WIDTH_AND_HEIGHT";
   text.textAlignHorizontal = node.textAlignHorizontal;
 
   for (const run of node.runs) {
@@ -130,8 +131,6 @@ async function buildTextNode(node: IRTextNode): Promise<TextNode> {
 async function buildNode(
   node: IRNode,
   imageBytes: ImageBytesMap,
-  components: ComponentRegistry,
-  sheetXOffset: number,
   parentBounds?: IRFrameNode["bounds"]
 ): Promise<SceneNode> {
   if (node.type === "TEXT") {
@@ -195,19 +194,6 @@ async function buildNode(
     return rect;
   }
 
-  if (node.componentHash && components.hasMaster(node.componentHash)) {
-    const instance = components.createInstance(node.componentHash);
-    if (instance) {
-      instance.name = node.name;
-      instance.resize(Math.max(1, node.bounds.width), Math.max(1, node.bounds.height));
-      if (parentBounds) {
-        instance.x = node.bounds.x - parentBounds.x;
-        instance.y = node.bounds.y - parentBounds.y;
-      }
-      return instance;
-    }
-  }
-
   const frame = figma.createFrame();
   frame.name = node.name;
   frame.resize(Math.max(1, node.bounds.width), Math.max(1, node.bounds.height));
@@ -249,7 +235,7 @@ async function buildNode(
   }
 
   for (const child of node.children) {
-    const childScene = await buildNode(child, imageBytes, components, sheetXOffset, node.bounds);
+    const childScene = await buildNode(child, imageBytes, node.bounds);
     frame.appendChild(childScene);
 
     if (frame.layoutMode !== "NONE" && "layoutPositioning" in childScene) {
@@ -268,16 +254,6 @@ async function buildNode(
     }
   }
 
-  if (node.componentHash && !components.hasMaster(node.componentHash)) {
-    const instance = components.registerMaster(node.componentHash, frame, sheetXOffset);
-    instance.name = node.name;
-    if (parentBounds) {
-      instance.x = node.bounds.x - parentBounds.x;
-      instance.y = node.bounds.y - parentBounds.y;
-    }
-    return instance;
-  }
-
   return frame;
 }
 
@@ -286,9 +262,7 @@ export async function buildFigmaDocument(
   imageBytes: ImageBytesMap = {}
 ): Promise<FrameNode> {
   await createDesignSystem(doc);
-  const components = new ComponentRegistry();
-  const sheetXOffset = doc.meta.viewport.width + 120;
-  const rootFrame = (await buildNode(doc.root, imageBytes, components, sheetXOffset)) as FrameNode;
+  const rootFrame = (await buildNode(doc.root, imageBytes)) as FrameNode;
   rootFrame.name = `${doc.meta.title} (${doc.meta.viewport.width}px)`;
   figma.currentPage.appendChild(rootFrame);
   figma.viewport.scrollAndZoomIntoView([rootFrame]);
