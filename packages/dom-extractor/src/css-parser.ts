@@ -66,10 +66,10 @@ export function parseStrokes(style: CSSStyleDeclaration): IRStroke[] {
   if (maxW <= 0) return [];
 
   const color =
-    parseColor(style.borderTopColor) ??
-    parseColor(style.borderLeftColor) ??
-    parseColor(style.borderBottomColor) ??
-    parseColor(style.borderRightColor);
+    (topW > 0 ? parseColor(style.borderTopColor) : null) ??
+    (rightW > 0 ? parseColor(style.borderRightColor) : null) ??
+    (bottomW > 0 ? parseColor(style.borderBottomColor) : null) ??
+    (leftW > 0 ? parseColor(style.borderLeftColor) : null);
   if (!color) return [];
 
   return [

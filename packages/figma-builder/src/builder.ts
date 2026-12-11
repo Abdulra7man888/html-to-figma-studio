@@ -211,8 +211,15 @@ async function buildNode(
   if (node.strokes.length > 0) {
     const s = node.strokes[0];
     frame.strokes = [{ type: "SOLID", color: toFigmaRGB(s.color), opacity: s.color.a }];
-    frame.strokeWeight = s.weight;
     frame.strokeAlign = s.align;
+    if (s.sides) {
+      frame.strokeTopWeight = s.sides.top;
+      frame.strokeRightWeight = s.sides.right;
+      frame.strokeBottomWeight = s.sides.bottom;
+      frame.strokeLeftWeight = s.sides.left;
+    } else {
+      frame.strokeWeight = s.weight;
+    }
   }
 
   if (parentBounds) {
