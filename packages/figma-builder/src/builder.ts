@@ -7,6 +7,7 @@ import type {
   IRPaint,
   IRTextNode,
 } from "@h2f/ir-schema";
+import { ComponentRegistry, createDesignSystem } from "./design-system.js";
 
 export type ImageBytesMap = Record<string, Uint8Array>;
 
@@ -85,29 +86,41 @@ async function buildTextNode(node: IRTextNode): Promise<TextNode> {
   text.visible = node.visible;
 
   const firstRun = node.runs[0];
-  const font = await loadFontSafe(
+  const baseFont = await loadFontSafe(
     firstRun?.fontFamily ?? "Inter",
     mapFontStyle(firstRun?.fontWeight ?? 400, firstRun?.fontStyle ?? "normal")
   );
-  text.fontName = font;
+  text.fontName = baseFont;
   text.characters = node.characters;
   text.textAlignHorizontal = node.textAlignHorizontal;
 
-  if (firstRun) {
-    text.fontSize = firstRun.fontSize;
-    if (firstRun.lineHeightPx) {
-      text.lineHeight = { unit: "PIXELS", value: firstRun.lineHeightPx };
-    }
-    if (firstRun.letterSpacingPx) {
-      text.letterSpacing = { unit: "PIXELS", value: firstRun.letterSpacingPx };
-    }
-    text.fills = [
+  for (const run of node.runs) {
+    const start = Math.max(0, Math.min(run.start, node.characters.length));
+    const end = Math.max(start, Math.min(run.end, node.characters.length));
+    if (end <= start) continue;
+
+    const runFont = await loadFontSafe(
+      run.fontFamily,
+      mapFontStyle(run.fontWeight, run.fontStyle)
+    );
+    text.setRangeFontName(start, end, runFont);
+    text.setRangeFontSize(start, end, run.fontSize);
+    text.setRangeFills(start, end, [
       {
         type: "SOLID",
-        color: toFigmaRGB(firstRun.color),
-        opacity: firstRun.color.a,
+        color: toFigmaRGB(run.color),
+        opacity: run.color.a,
       },
-    ];
+    ]);
+    if (run.lineHeightPx) {
+      text.setRangeLineHeight(start, end, { unit: "PIXELS", value: run.lineHeightPx });
+    }
+    if (run.letterSpacingPx) {
+      text.setRangeLetterSpacing(start, end, { unit: "PIXELS", value: run.letterSpacingPx });
+    }
+    if (run.decoration !== "NONE") {
+      text.setRangeTextDecoration(start, end, run.decoration);
+    }
   }
 
   return text;
@@ -116,6 +129,8 @@ async function buildTextNode(node: IRTextNode): Promise<TextNode> {
 async function buildNode(
   node: IRNode,
   imageBytes: ImageBytesMap,
+  components: ComponentRegistry,
+  sheetXOffset: number,
   parentBounds?: IRFrameNode["bounds"]
 ): Promise<SceneNode> {
   if (node.type === "TEXT") {
@@ -179,6 +194,19 @@ async function buildNode(
     return rect;
   }
 
+  if (node.componentHash && components.hasMaster(node.componentHash)) {
+    const instance = components.createInstance(node.componentHash);
+    if (instance) {
+      instance.name = node.name;
+      instance.resize(Math.max(1, node.bounds.width), Math.max(1, node.bounds.height));
+      if (parentBounds) {
+        instance.x = node.bounds.x - parentBounds.x;
+        instance.y = node.bounds.y - parentBounds.y;
+      }
+      return instance;
+    }
+  }
+
   const frame = figma.createFrame();
   frame.name = node.name;
   frame.resize(Math.max(1, node.bounds.width), Math.max(1, node.bounds.height));
@@ -220,7 +248,7 @@ async function buildNode(
   }
 
   for (const child of node.children) {
-    const childScene = await buildNode(child, imageBytes, node.bounds);
+    const childScene = await buildNode(child, imageBytes, components, sheetXOffset, node.bounds);
     frame.appendChild(childScene);
 
     if (frame.layoutMode !== "NONE" && "layoutPositioning" in childScene) {
@@ -239,30 +267,27 @@ async function buildNode(
     }
   }
 
-  return frame;
-}
-
-function createDesignVariables(doc: IRDocument): void {
-  const colorEntries = Object.entries(doc.tokens.colors);
-  if (colorEntries.length === 0) return;
-
-  const collection = figma.variables.createVariableCollection(
-    `Imported Tokens (${doc.meta.title})`
-  );
-  const modeId = collection.modes[0].modeId;
-
-  for (const [name, color] of colorEntries) {
-    const variable = figma.variables.createVariable(name, collection, "COLOR");
-    variable.setValueForMode(modeId, toFigmaRGBA(color));
+  if (node.componentHash && !components.hasMaster(node.componentHash)) {
+    const instance = components.registerMaster(node.componentHash, frame, sheetXOffset);
+    instance.name = node.name;
+    if (parentBounds) {
+      instance.x = node.bounds.x - parentBounds.x;
+      instance.y = node.bounds.y - parentBounds.y;
+    }
+    return instance;
   }
+
+  return frame;
 }
 
 export async function buildFigmaDocument(
   doc: IRDocument,
   imageBytes: ImageBytesMap = {}
 ): Promise<FrameNode> {
-  createDesignVariables(doc);
-  const rootFrame = (await buildNode(doc.root, imageBytes)) as FrameNode;
+  await createDesignSystem(doc);
+  const components = new ComponentRegistry();
+  const sheetXOffset = doc.meta.viewport.width + 120;
+  const rootFrame = (await buildNode(doc.root, imageBytes, components, sheetXOffset)) as FrameNode;
   rootFrame.name = `${doc.meta.title} (${doc.meta.viewport.width}px)`;
   figma.currentPage.appendChild(rootFrame);
   figma.viewport.scrollAndZoomIntoView([rootFrame]);
