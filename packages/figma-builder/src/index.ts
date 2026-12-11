@@ -4,3 +4,4 @@ export {
   ComponentRegistry,
   type DesignSystemArtifacts,
 } from "./design-system.js";
+export { exportDocumentToHtml } from "./export-html.js";

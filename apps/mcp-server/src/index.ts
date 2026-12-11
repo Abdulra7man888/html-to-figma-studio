@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { RenderWorker } from "@h2f/render-worker";
-import { exportDocumentToHtml } from "@h2f/figma-builder/dist/export-html.js";
+import { exportDocumentToHtml } from "@h2f/figma-builder";
 import type { IRDocument } from "@h2f/ir-schema";
 
 const server = new McpServer({
