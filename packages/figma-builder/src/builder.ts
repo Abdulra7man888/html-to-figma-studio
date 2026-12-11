@@ -1,0 +1,242 @@
+import type {
+  IRColor,
+  IRDocument,
+  IREffect,
+  IRFrameNode,
+  IRNode,
+  IRPaint,
+  IRTextNode,
+} from "@h2f/ir-schema";
+
+function toFigmaRGB(c: IRColor): RGB {
+  return { r: c.r, g: c.g, b: c.b };
+}
+
+function toFigmaRGBA(c: IRColor): RGBA {
+  return { r: c.r, g: c.g, b: c.b, a: c.a };
+}
+
+function mapPaints(paints: IRPaint[]): Paint[] {
+  const result: Paint[] = [];
+  for (const p of paints) {
+    if (p.type === "SOLID") {
+      result.push({
+        type: "SOLID",
+        color: toFigmaRGB(p.color),
+        opacity: p.opacity ?? p.color.a,
+        visible: p.visible ?? true,
+      });
+    }
+  }
+  return result;
+}
+
+function mapEffects(effects: IREffect[]): Effect[] {
+  const result: Effect[] = [];
+  for (const e of effects) {
+    if (e.type === "DROP_SHADOW" || e.type === "INNER_SHADOW") {
+      result.push({
+        type: e.type,
+        color: toFigmaRGBA(e.color),
+        offset: e.offset,
+        radius: e.radius,
+        spread: e.spread,
+        visible: e.visible ?? true,
+        blendMode: "NORMAL",
+      });
+    } else if (e.type === "LAYER_BLUR" || e.type === "BACKGROUND_BLUR") {
+      result.push({
+        type: e.type,
+        radius: e.radius,
+        visible: e.visible ?? true,
+      });
+    }
+  }
+  return result;
+}
+
+function mapFontStyle(weight: number, style: "normal" | "italic"): string {
+  const isItalic = style === "italic";
+  if (weight >= 700) return isItalic ? "Bold Italic" : "Bold";
+  if (weight >= 600) return isItalic ? "Semi Bold Italic" : "Semi Bold";
+  if (weight >= 500) return isItalic ? "Medium Italic" : "Medium";
+  if (weight <= 300) return isItalic ? "Light Italic" : "Light";
+  return isItalic ? "Italic" : "Regular";
+}
+
+async function loadFontSafe(family: string, style: string): Promise<FontName> {
+  const primary: FontName = { family, style };
+  try {
+    await figma.loadFontAsync(primary);
+    return primary;
+  } catch {
+    const fallback: FontName = { family: "Inter", style: "Regular" };
+    await figma.loadFontAsync(fallback);
+    return fallback;
+  }
+}
+
+async function buildTextNode(node: IRTextNode): Promise<TextNode> {
+  const text = figma.createText();
+  text.name = node.name;
+  text.opacity = node.opacity;
+  text.visible = node.visible;
+
+  const firstRun = node.runs[0];
+  const font = await loadFontSafe(
+    firstRun?.fontFamily ?? "Inter",
+    mapFontStyle(firstRun?.fontWeight ?? 400, firstRun?.fontStyle ?? "normal")
+  );
+  text.fontName = font;
+  text.characters = node.characters;
+  text.textAlignHorizontal = node.textAlignHorizontal;
+
+  if (firstRun) {
+    text.fontSize = firstRun.fontSize;
+    if (firstRun.lineHeightPx) {
+      text.lineHeight = { unit: "PIXELS", value: firstRun.lineHeightPx };
+    }
+    if (firstRun.letterSpacingPx) {
+      text.letterSpacing = { unit: "PIXELS", value: firstRun.letterSpacingPx };
+    }
+    text.fills = [
+      {
+        type: "SOLID",
+        color: toFigmaRGB(firstRun.color),
+        opacity: firstRun.color.a,
+      },
+    ];
+  }
+
+  return text;
+}
+
+async function buildNode(node: IRNode, parentBounds?: IRFrameNode["bounds"]): Promise<SceneNode> {
+  if (node.type === "TEXT") {
+    const text = await buildTextNode(node);
+    if (parentBounds) {
+      text.x = node.bounds.x - parentBounds.x;
+      text.y = node.bounds.y - parentBounds.y;
+    }
+    return text;
+  }
+
+  if (node.type === "VECTOR") {
+    try {
+      const svgNode = figma.createNodeFromSvg(node.svgMarkup);
+      svgNode.name = node.name;
+      svgNode.resize(Math.max(1, node.bounds.width), Math.max(1, node.bounds.height));
+      if (parentBounds) {
+        svgNode.x = node.bounds.x - parentBounds.x;
+        svgNode.y = node.bounds.y - parentBounds.y;
+      }
+      return svgNode;
+    } catch {
+      const fallback = figma.createRectangle();
+      fallback.name = `${node.name} (svg-fallback)`;
+      fallback.resize(Math.max(1, node.bounds.width), Math.max(1, node.bounds.height));
+      return fallback;
+    }
+  }
+
+  if (node.type === "IMAGE") {
+    const rect = figma.createRectangle();
+    rect.name = node.name;
+    rect.resize(Math.max(1, node.bounds.width), Math.max(1, node.bounds.height));
+    rect.topLeftRadius = node.cornerRadius[0];
+    rect.topRightRadius = node.cornerRadius[1];
+    rect.bottomRightRadius = node.cornerRadius[2];
+    rect.bottomLeftRadius = node.cornerRadius[3];
+    if (parentBounds) {
+      rect.x = node.bounds.x - parentBounds.x;
+      rect.y = node.bounds.y - parentBounds.y;
+    }
+    return rect;
+  }
+
+  const frame = figma.createFrame();
+  frame.name = node.name;
+  frame.resize(Math.max(1, node.bounds.width), Math.max(1, node.bounds.height));
+  frame.opacity = node.opacity;
+  frame.visible = node.visible;
+  frame.clipsContent = node.clipsContent;
+  frame.fills = mapPaints(node.fills);
+  frame.effects = mapEffects(node.effects);
+
+  frame.topLeftRadius = node.cornerRadius[0];
+  frame.topRightRadius = node.cornerRadius[1];
+  frame.bottomRightRadius = node.cornerRadius[2];
+  frame.bottomLeftRadius = node.cornerRadius[3];
+
+  if (node.strokes.length > 0) {
+    const s = node.strokes[0];
+    frame.strokes = [{ type: "SOLID", color: toFigmaRGB(s.color), opacity: s.color.a }];
+    frame.strokeWeight = s.weight;
+    frame.strokeAlign = s.align;
+  }
+
+  if (parentBounds) {
+    frame.x = node.bounds.x - parentBounds.x;
+    frame.y = node.bounds.y - parentBounds.y;
+  }
+
+  if (node.autoLayout && node.autoLayout.mode !== "GRID") {
+    frame.layoutMode = node.autoLayout.mode;
+    frame.layoutWrap = node.autoLayout.wrap;
+    frame.itemSpacing = node.autoLayout.itemSpacing;
+    frame.paddingTop = node.autoLayout.padding.top;
+    frame.paddingRight = node.autoLayout.padding.right;
+    frame.paddingBottom = node.autoLayout.padding.bottom;
+    frame.paddingLeft = node.autoLayout.padding.left;
+    frame.primaryAxisAlignItems = node.autoLayout.primaryAxisAlign;
+    frame.counterAxisAlignItems = node.autoLayout.counterAxisAlign;
+    frame.primaryAxisSizingMode = "FIXED";
+    frame.counterAxisSizingMode = "FIXED";
+  }
+
+  for (const child of node.children) {
+    const childScene = await buildNode(child, node.bounds);
+    frame.appendChild(childScene);
+
+    if (frame.layoutMode !== "NONE" && "layoutPositioning" in childScene) {
+      if (child.layoutPositioning === "ABSOLUTE") {
+        childScene.layoutPositioning = "ABSOLUTE";
+        childScene.x = child.bounds.x - node.bounds.x;
+        childScene.y = child.bounds.y - node.bounds.y;
+      } else if ("layoutSizingHorizontal" in childScene) {
+        if (child.sizing.horizontal === "FILL") {
+          childScene.layoutSizingHorizontal = "FILL";
+        }
+        if (child.sizing.vertical === "FILL") {
+          childScene.layoutSizingVertical = "FILL";
+        }
+      }
+    }
+  }
+
+  return frame;
+}
+
+function createDesignVariables(doc: IRDocument): void {
+  const colorEntries = Object.entries(doc.tokens.colors);
+  if (colorEntries.length === 0) return;
+
+  const collection = figma.variables.createVariableCollection(
+    `Imported Tokens (${doc.meta.title})`
+  );
+  const modeId = collection.modes[0].modeId;
+
+  for (const [name, color] of colorEntries) {
+    const variable = figma.variables.createVariable(name, collection, "COLOR");
+    variable.setValueForMode(modeId, toFigmaRGBA(color));
+  }
+}
+
+export async function buildFigmaDocument(doc: IRDocument): Promise<FrameNode> {
+  createDesignVariables(doc);
+  const rootFrame = (await buildNode(doc.root)) as FrameNode;
+  rootFrame.name = `${doc.meta.title} (${doc.meta.viewport.width}px)`;
+  figma.currentPage.appendChild(rootFrame);
+  figma.viewport.scrollAndZoomIntoView([rootFrame]);
+  return rootFrame;
+}

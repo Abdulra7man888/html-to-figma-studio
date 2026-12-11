@@ -1,0 +1,20 @@
+{
+  "name": "@h2f/figma-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/code.ts --bundle --outfile=dist/code.js --target=es2020 --format=iife",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@h2f/figma-builder": "workspace:*",
+    "@h2f/ir-schema": "workspace:*",
+    "@h2f/layout-optimizer": "workspace:*"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.105.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.0"
+  }
+}
