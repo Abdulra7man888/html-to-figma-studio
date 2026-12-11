@@ -1,14 +1,21 @@
 import type { IRDocument } from "@h2f/ir-schema";
 import { optimizeDocument } from "@h2f/layout-optimizer";
-import { buildFigmaDocument } from "@h2f/figma-builder";
+import { buildFigmaDocument, type ImageBytesMap } from "@h2f/figma-builder";
 
-figma.showUI(__html__, { width: 440, height: 580, title: "HTML-to-Figma Studio" });
+figma.showUI(__html__, { width: 460, height: 620, title: "HTML-to-Figma Studio" });
 
-figma.ui.onmessage = async (msg: { type: string; payload?: IRDocument }) => {
+interface ImportMessage {
+  type: "IMPORT_IR";
+  payload: IRDocument;
+  images?: ImageBytesMap;
+  useAutoLayout?: boolean;
+}
+
+figma.ui.onmessage = async (msg: ImportMessage) => {
   if (msg.type === "IMPORT_IR" && msg.payload) {
     try {
-      const optimized = optimizeDocument(msg.payload);
-      await buildFigmaDocument(optimized);
+      const doc = msg.useAutoLayout === false ? msg.payload : optimizeDocument(msg.payload);
+      await buildFigmaDocument(doc, msg.images ?? {});
       figma.notify("Imported HTML design into Figma!");
       figma.ui.postMessage({ type: "IMPORT_DONE" });
     } catch (err) {

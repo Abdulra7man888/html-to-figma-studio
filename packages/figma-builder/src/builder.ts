@@ -8,6 +8,8 @@ import type {
   IRTextNode,
 } from "@h2f/ir-schema";
 
+export type ImageBytesMap = Record<string, Uint8Array>;
+
 function toFigmaRGB(c: IRColor): RGB {
   return { r: c.r, g: c.g, b: c.b };
 }
@@ -111,7 +113,11 @@ async function buildTextNode(node: IRTextNode): Promise<TextNode> {
   return text;
 }
 
-async function buildNode(node: IRNode, parentBounds?: IRFrameNode["bounds"]): Promise<SceneNode> {
+async function buildNode(
+  node: IRNode,
+  imageBytes: ImageBytesMap,
+  parentBounds?: IRFrameNode["bounds"]
+): Promise<SceneNode> {
   if (node.type === "TEXT") {
     const text = await buildTextNode(node);
     if (parentBounds) {
@@ -147,6 +153,25 @@ async function buildNode(node: IRNode, parentBounds?: IRFrameNode["bounds"]): Pr
     rect.topRightRadius = node.cornerRadius[1];
     rect.bottomRightRadius = node.cornerRadius[2];
     rect.bottomLeftRadius = node.cornerRadius[3];
+
+    const bytes = imageBytes[node.assetHash];
+    if (bytes && bytes.length > 0) {
+      try {
+        const img = figma.createImage(bytes);
+        rect.fills = [
+          {
+            type: "IMAGE",
+            imageHash: img.hash,
+            scaleMode: node.scaleMode,
+          },
+        ];
+      } catch {
+        rect.fills = [{ type: "SOLID", color: { r: 0.9, g: 0.9, b: 0.92 } }];
+      }
+    } else {
+      rect.fills = [{ type: "SOLID", color: { r: 0.9, g: 0.9, b: 0.92 } }];
+    }
+
     if (parentBounds) {
       rect.x = node.bounds.x - parentBounds.x;
       rect.y = node.bounds.y - parentBounds.y;
@@ -195,7 +220,7 @@ async function buildNode(node: IRNode, parentBounds?: IRFrameNode["bounds"]): Pr
   }
 
   for (const child of node.children) {
-    const childScene = await buildNode(child, node.bounds);
+    const childScene = await buildNode(child, imageBytes, node.bounds);
     frame.appendChild(childScene);
 
     if (frame.layoutMode !== "NONE" && "layoutPositioning" in childScene) {
@@ -232,9 +257,12 @@ function createDesignVariables(doc: IRDocument): void {
   }
 }
 
-export async function buildFigmaDocument(doc: IRDocument): Promise<FrameNode> {
+export async function buildFigmaDocument(
+  doc: IRDocument,
+  imageBytes: ImageBytesMap = {}
+): Promise<FrameNode> {
   createDesignVariables(doc);
-  const rootFrame = (await buildNode(doc.root)) as FrameNode;
+  const rootFrame = (await buildNode(doc.root, imageBytes)) as FrameNode;
   rootFrame.name = `${doc.meta.title} (${doc.meta.viewport.width}px)`;
   figma.currentPage.appendChild(rootFrame);
   figma.viewport.scrollAndZoomIntoView([rootFrame]);
