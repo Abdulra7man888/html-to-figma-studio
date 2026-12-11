@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "HTML-to-Figma Studio Capture",
+  "version": "0.1.0",
+  "description": "Capture any live or authenticated webpage, hover state, or selected element into editable Figma IR.",
+  "permissions": ["activeTab", "scripting", "downloads"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "HTML-to-Figma Studio"
+  }
+}
