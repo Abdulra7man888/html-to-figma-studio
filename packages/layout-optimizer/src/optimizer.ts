@@ -10,7 +10,13 @@ import type {
 function mapPrimaryAlign(justify?: string): IRAutoLayout["primaryAxisAlign"] {
   if (justify === "center") return "CENTER";
   if (justify === "flex-end" || justify === "end") return "MAX";
-  if (justify === "space-between") return "SPACE_BETWEEN";
+  if (
+    justify === "space-between" ||
+    justify === "space-around" ||
+    justify === "space-evenly"
+  ) {
+    return "SPACE_BETWEEN";
+  }
   return "MIN";
 }
 
