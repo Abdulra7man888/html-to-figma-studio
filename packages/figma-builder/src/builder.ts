@@ -250,12 +250,18 @@ async function buildNode(
         childScene.layoutPositioning = "ABSOLUTE";
         childScene.x = child.bounds.x - node.bounds.x;
         childScene.y = child.bounds.y - node.bounds.y;
-      } else if (child.type !== "TEXT" && "layoutSizingHorizontal" in childScene) {
-        if (child.sizing.horizontal === "FILL") {
-          childScene.layoutSizingHorizontal = "FILL";
-        }
-        if (child.sizing.vertical === "FILL") {
-          childScene.layoutSizingVertical = "FILL";
+      } else if ("layoutSizingHorizontal" in childScene) {
+        if (child.type === "TEXT") {
+          if (frame.layoutMode === "HORIZONTAL" && child.sizing.horizontal === "FILL") {
+            childScene.layoutSizingHorizontal = "FILL";
+          }
+        } else {
+          if (child.sizing.horizontal === "FILL") {
+            childScene.layoutSizingHorizontal = "FILL";
+          }
+          if (child.sizing.vertical === "FILL") {
+            childScene.layoutSizingVertical = "FILL";
+          }
         }
       }
     }
