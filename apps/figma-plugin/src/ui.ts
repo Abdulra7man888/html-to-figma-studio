@@ -50,6 +50,24 @@ async function fetchImageAssets(
   return result;
 }
 
+function wrapHtmlIfSnippet(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^<!doctype\s+html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
+    return raw;
+  }
+  return `<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      html, body { margin: 0; padding: 0; }
+      *, *::before, *::after { box-sizing: border-box; }
+    </style>
+  </head>
+  <body>${raw}</body>
+</html>`;
+}
+
 importBtn.addEventListener("click", () => {
   statusEl.textContent = "Rendering HTML in isolated viewport...";
   importBtn.disabled = true;
@@ -73,7 +91,7 @@ importBtn.addEventListener("click", () => {
   }
 
   iframeDoc.open();
-  iframeDoc.write(htmlInput.value);
+  iframeDoc.write(wrapHtmlIfSnippet(htmlInput.value));
   iframeDoc.close();
 
   setTimeout(async () => {
