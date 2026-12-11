@@ -93,7 +93,6 @@ async function buildTextNode(node: IRTextNode): Promise<TextNode> {
   );
   text.fontName = baseFont;
   text.characters = node.characters;
-  text.textAutoResize = "WIDTH_AND_HEIGHT";
   text.textAlignHorizontal = node.textAlignHorizontal;
 
   for (const run of node.runs) {
@@ -125,6 +124,7 @@ async function buildTextNode(node: IRTextNode): Promise<TextNode> {
     }
   }
 
+  text.textAutoResize = "WIDTH_AND_HEIGHT";
   return text;
 }
 
@@ -243,7 +243,7 @@ async function buildNode(
         childScene.layoutPositioning = "ABSOLUTE";
         childScene.x = child.bounds.x - node.bounds.x;
         childScene.y = child.bounds.y - node.bounds.y;
-      } else if ("layoutSizingHorizontal" in childScene) {
+      } else if (child.type !== "TEXT" && "layoutSizingHorizontal" in childScene) {
         if (child.sizing.horizontal === "FILL") {
           childScene.layoutSizingHorizontal = "FILL";
         }
