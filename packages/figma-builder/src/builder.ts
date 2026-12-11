@@ -50,6 +50,7 @@ function mapEffects(effects: IREffect[]): Effect[] {
     } else if (e.type === "LAYER_BLUR" || e.type === "BACKGROUND_BLUR") {
       result.push({
         type: e.type,
+        blurType: "NORMAL",
         radius: e.radius,
         visible: e.visible ?? true,
       });
